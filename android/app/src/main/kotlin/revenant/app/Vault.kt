@@ -28,6 +28,8 @@ class LinkRecord(
     var lastSeenAt: Long = 0,
     var anchorN: Int = 0, var anchorH: String = "",
     val linkedAt: Long = System.currentTimeMillis(),
+    val relayUrl: String = DEFAULT_RELAY,
+    val relayKey: String = DEFAULT_RELAY_KEY,
 )
 
 class Vault(ctx: Context) {
@@ -67,6 +69,7 @@ class Vault(ctx: Context) {
                 unwrap(j.getString("signPriv")), unwrap(j.getString("dhPriv")), j.getString("sas"),
                 j.optString("host"), j.optBoolean("confirmed"), j.optLong("ctr"), j.optLong("after"),
                 j.optLong("lastSeenAt"), j.optInt("anchorN"), j.optString("anchorH"), j.optLong("linkedAt"),
+                j.optString("relayUrl").ifEmpty { DEFAULT_RELAY }, j.optString("relayKey").ifEmpty { DEFAULT_RELAY_KEY },
             )
         } catch (e: Exception) { null }
     }
@@ -78,7 +81,7 @@ class Vault(ctx: Context) {
             .put("signPriv", wrap(r.signPriv)).put("dhPriv", wrap(r.dhPriv)).put("sas", r.sas)
             .put("host", r.host).put("confirmed", r.confirmed).put("ctr", r.ctr).put("after", r.after)
             .put("lastSeenAt", r.lastSeenAt).put("anchorN", r.anchorN).put("anchorH", r.anchorH)
-            .put("linkedAt", r.linkedAt)
+            .put("linkedAt", r.linkedAt).put("relayUrl", r.relayUrl).put("relayKey", r.relayKey)
         prefs.edit().putString("link", j.toString()).commit()
     }
 

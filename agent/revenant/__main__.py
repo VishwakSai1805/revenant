@@ -20,7 +20,7 @@ import time
 from . import protocol as P
 from .agent import VERSION, Agent
 from .relay import RelayError
-from .store import IS_WIN, Store
+from .store import DEFAULT_CONFIG, IS_WIN, Store
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -76,8 +76,8 @@ def _show_qr(url: str, code: str, store: Store) -> str | None:
                 "svg{width:min(70vmin,460px);height:auto;background:#fff;padding:12px}"
                 "p{max-width:34ch;margin:1em auto}</style>"
                 "<div><h1>Link a phone</h1>" + svg +
-                "<p>Scan this with your phone's camera. The code works once and "
-                "expires in ten minutes. Close this page afterwards.</p></div>")
+                "<p>Open the Revenant app on your phone and tap <b>Scan the laptop's code</b>. "
+                "The code works once and expires in ten minutes. Close this page afterwards.</p></div>")
         import webbrowser
         webbrowser.open("file:///" + page.replace("\\", "/"))
         try:
@@ -105,6 +105,10 @@ def cmd_pair(args) -> None:
     except RelayError as exc:
         sys.exit(f"Could not reach the relay, so pairing cannot start: {exc}")
     url = agent.cfg["app_url"].rstrip("/") + "/#p=" + code
+    if (agent.cfg["relay_url"], agent.cfg["relay_key"]) != (DEFAULT_CONFIG["relay_url"], DEFAULT_CONFIG["relay_key"]):
+        # A self-hosted relay: the phone learns where it is from the code itself.
+        from urllib.parse import quote
+        url += "&r=" + quote(agent.cfg["relay_url"], safe="") + "&k=" + quote(agent.cfg["relay_key"], safe="")
     page = _show_qr(url, code, agent.store)
     _say("Waiting for the phone. Press Ctrl+C to cancel.")
 
@@ -207,10 +211,16 @@ def cmd_autostart(args) -> None:
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if args.mode == "on":
-            exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-            if not os.path.exists(exe):
-                exe = sys.executable
-            winreg.SetValueEx(key, "Revenant", 0, winreg.REG_SZ, f'"{exe}" -m revenant run')
+            if getattr(sys, "frozen", False):
+                # Installed build: the windowless agent sits next to revenant.exe.
+                exe = os.path.join(os.path.dirname(sys.executable), "revenant-agent.exe")
+                command = f'"{exe}"'
+            else:
+                exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+                if not os.path.exists(exe):
+                    exe = sys.executable
+                command = f'"{exe}" -m revenant run'
+            winreg.SetValueEx(key, "Revenant", 0, winreg.REG_SZ, command)
             _say("Revenant will start when you sign in to Windows.")
         else:
             try:

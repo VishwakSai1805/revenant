@@ -130,12 +130,18 @@ fun PairScreen(code: MutableState<String>, onScan: () -> Unit, onLinked: (Link) 
         val c = try { Proto.parsePairCode(text) } catch (e: Exception) { error = e.message; return@launch }
         status = "Making keys on this phone"
         val sign = Proto.SignKey.generate(); val dh = Proto.DhKey.generate()
-        val rec = LinkRecord(c.token, c.aSign, c.aDh, sign.priv, dh.priv, Proto.sas(c.aSign, c.aDh, sign.pub, dh.pub))
+        // A self-hosted relay travels in the link as &r=URL&k=KEY; otherwise the shared one.
+        val params = text.substringAfter("#p=", "").split("&").drop(1)
+            .mapNotNull { p -> p.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0] to java.net.URLDecoder.decode(it[1], "UTF-8") } }.toMap()
+        val relay = params["r"]?.takeIf { it.startsWith("https://") } ?: DEFAULT_RELAY
+        val relayKey = if (relay == DEFAULT_RELAY) DEFAULT_RELAY_KEY else params["k"].orEmpty()
+        val rec = LinkRecord(c.token, c.aSign, c.aDh, sign.priv, dh.priv, Proto.sas(c.aSign, c.aDh, sign.pub, dh.pub),
+            relayUrl = relay, relayKey = relayKey)
         try {
             status = "Introducing this phone to the laptop"
             val body = Proto.sealPair(Proto.pairKey(dh, c.secret, c.aDh), dh.pub,
                 JSONObject().put("sign_pub", Proto.b64u(sign.pub)).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").toString())
-            rpc("rv_post", JSONObject().put("p_token", c.token).put("p_dir", 0).put("p_body", body))
+            rpc("rv_post", JSONObject().put("p_token", c.token).put("p_dir", 0).put("p_body", body), relay, relayKey)
         } catch (e: RelayException) {
             status = null; error = "The relay does not know this code. It may have expired; run the pair command again."; return@launch
         } catch (e: Exception) {
@@ -169,7 +175,7 @@ fun PairScreen(code: MutableState<String>, onScan: () -> Unit, onLinked: (Link) 
             status != null -> Lede(status!!)
             else -> {
                 Lede("No laptop is linked to this phone.")
-                Body("1. On the laptop, run  python -m revenant pair\n2. Scan the code it shows.\n3. Check that both screens show the same six digits.")
+                Body("1. On the laptop, run  revenant pair\n2. Scan the code it shows.\n3. Check that both screens show the same six digits.")
                 Btn("Scan the laptop's code", onClick = onScan)
                 var paste by remember { mutableStateOf("") }
                 Text("Or paste the pairing code", color = Mute, fontSize = 15.sp, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
@@ -603,7 +609,7 @@ fun LinkScreen(link: Link, act: MainActivity, onUnlinked: () -> Unit) {
             ChartRow("Laptop's key", link.laptopFp)
             ChartRow("Session keys", if (link.session != null) "fresh for this session, never stored" else "none open")
             ChartRow("Keys kept", "encrypted by this phone's keystore")
-            ChartRow("Relay", RELAY.removePrefix("https://"))
+            ChartRow("Relay", link.rec.relayUrl.removePrefix("https://") + if (link.rec.relayUrl == DEFAULT_RELAY) " (shared)" else " (own)")
         }
         Body("The relay stores sealed envelopes and nothing else. It never holds a key, and cannot read or forge a command.")
         HoldButton("Hold to unlink this phone", danger = true) {

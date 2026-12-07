@@ -74,7 +74,8 @@ object Proto {
     class PairCode(val token: String, val aSign: ByteArray, val aDh: ByteArray, val secret: ByteArray)
 
     fun parsePairCode(text: String): PairCode {
-        val code = text.trim().substringAfter("#p=")
+        // The code may arrive as a full link with extra fields: ...#p=CODE&r=RELAY&k=KEY
+        val code = text.trim().substringAfter("#p=").substringBefore("&")
         val raw = try { b64uDec(code) } catch (e: ProtocolException) { throw ProtocolException("That is not a pairing code.") }
         if (raw.size != 113 || raw[0] != VERSION) throw ProtocolException("That is not a pairing code.")
         return PairCode(b64u(raw.copyOfRange(1, 33)), raw.copyOfRange(33, 65), raw.copyOfRange(65, 97), raw.copyOfRange(97, 113))

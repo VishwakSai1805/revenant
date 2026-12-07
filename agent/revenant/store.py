@@ -15,6 +15,9 @@ import threading
 
 IS_WIN = os.name == "nt"
 
+# The shared relay everyone can use. It stores only sealed envelopes and cannot
+# read or forge anything; point relay_url and relay_key at your own Supabase
+# project to self-host (docs/SELF_HOSTING.md). Pairing tells the phone.
 DEFAULT_CONFIG = {
     "relay_url": "https://lizohvyhwrrasagxsgom.supabase.co",
     "relay_key": "sb_publishable_3sspLOuFb1XKz5IyYlEmLA_e36sMLzS",

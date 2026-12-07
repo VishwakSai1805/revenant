@@ -1050,7 +1050,7 @@ async function main() {
   });
   $('pair-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = $('pair-code').value.trim().replace(/^.*#p=/, '');
+    const text = $('pair-code').value.trim().replace(/^.*#p=/, '').split('&')[0];
     if (text) startPairing(text);
   });
 
@@ -1064,7 +1064,7 @@ async function main() {
 
   // The pairing code arrives in the URL fragment, which browsers never send
   // to any server. Take it and wipe it from the address bar straight away.
-  const fromUrl = location.hash.startsWith('#p=') ? location.hash.slice(3) : null;
+  const fromUrl = location.hash.startsWith('#p=') ? location.hash.slice(3).split('&')[0] : null;
   if (fromUrl) history.replaceState(null, '', location.pathname);
 
   const rec = await idb.get('link').catch(() => null);

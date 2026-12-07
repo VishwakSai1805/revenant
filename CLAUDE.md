@@ -7,9 +7,9 @@ Cybersecurity resume project. Read `README.md` and `docs/` before changing anyth
 
 | Path | What | State |
 |---|---|---|
-| `agent/` | Python laptop agent (`python -m revenant run`, hidden: `pythonw -m revenant run`) | Working on real hardware, v0.2.1 |
+| `agent/` | Python laptop agent (`python -m revenant run`, hidden: `pythonw -m revenant run`) | Working on real hardware, v0.5.0; ships as revenant.exe / revenant-agent.exe (agent/packaging) |
 | `app/` | Web app (PWA), deployed with `npx vercel --prod` to https://revenant-link.vercel.app | Working |
-| `android/` | Native Kotlin/Compose app | Written, never compiled. `protocol/` module verified against Python (12/12) |
+| `android/` | Native Kotlin/Compose app | Builds and runs on the phone, v0.5.0. Each link stores its relay (self-hosting) |
 | `relay/schema.sql` | Supabase project `revenant-relay` (ap-south-1): ciphertext mailboxes only | Live |
 | `tests/e2e.py` | Agent loop vs phone-side JS: 38 checks, all passing | Run after any protocol change |
 | `docs/` | PROTOCOL, THREAT_MODEL (incl. 0.2.1 security review), SCREEN_VIEW_SPEC, ANDROID_APP, ROADMAP | Keep in step with code |
@@ -42,6 +42,12 @@ Shell, files, telemetry and the record are session-only. Python, `app/proto.js` 
 2. Add Files and the RustDesk button to the Android app.
 3. Screen view Part A from the spec, in the Android app.
 4. Security alerts, clipboard sync, scheduled-task wake attempt, ESP32 wake dongle.
+
+## Releases
+
+Tag `vX.Y.Z` → `.github/workflows/release.yml` builds the zip + APK. See docs/RELEASING.md.
+Pair links may carry `&r=<relay>&k=<key>` for self-hosted relays (docs/SELF_HOSTING.md).
+Never commit `android/keystore.properties` or any `.jks`.
 
 ## Working rules the user asked for
 

@@ -114,3 +114,17 @@ account, made by chrome.exe while the laptop was unlocked and in use: Chrome tes
 for a blank Windows password. Filtering by logon type could not separate this from a real
 attempt. The rule now is the one that matches the threat: a failure counts only if the
 lock screen was showing within the previous 60 seconds.
+
+
+## 0.5.0: public release
+
+- **Shared relay abuse.** The default relay accepts `rv_open` from anyone with the public key.
+  An attacker can exhaust the mailbox cap (denial of service for new pairings) but cannot read,
+  forge or replay anything, as before. Mitigation: self-hosting (docs/SELF_HOSTING.md).
+- **Relay in the pairing code.** A self-hosted relay URL and key travel inside the QR code,
+  which is already the trust anchor (it carries the agent's public keys and one-time secret).
+  Someone who can swap the QR can already pair a phone of their own; the six-digit check still
+  catches a swapped code. The phone accepts only `https://` relays.
+- **Unsigned binaries.** The Windows executables are not code-signed, so users must trust the
+  GitHub release and the published SHA-256 sums. The APK is signed with a key held as a
+  GitHub secret; losing it means users must uninstall before updating.

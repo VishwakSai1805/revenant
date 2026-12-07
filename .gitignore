@@ -22,3 +22,11 @@ app/.vercel/
 
 # Phone screenshots from tools/phone_shots.ps1 (can show private screens)
 shots/
+
+# Release signing material and packaged builds
+android/keystore.properties
+*.jks
+*.keystore
+agent/build/
+agent/dist/
+*.spec

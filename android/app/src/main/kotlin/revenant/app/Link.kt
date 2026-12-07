@@ -20,8 +20,9 @@ import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-const val RELAY = "https://lizohvyhwrrasagxsgom.supabase.co"
-const val RELAY_KEY = "sb_publishable_3sspLOuFb1XKz5IyYlEmLA_e36sMLzS"
+/** The shared relay. A laptop on a self-hosted relay sends its own in the pairing code. */
+const val DEFAULT_RELAY = "https://lizohvyhwrrasagxsgom.supabase.co"
+const val DEFAULT_RELAY_KEY = "sb_publishable_3sspLOuFb1XKz5IyYlEmLA_e36sMLzS"
 const val ALIVE_MS = 12_000L
 const val QUEUE_TTL = 12 * 3600 * 1000L
 private const val SESSION_MAX_MS = 30 * 60 * 1000L
@@ -34,11 +35,12 @@ class RelayException(val status: Int, msg: String) : Exception(msg)
 class NoAnswer : Exception("no answer yet")
 private class Resession : Exception("session ended")
 
-suspend fun rpc(fn: String, payload: JSONObject): String = withContext(Dispatchers.IO) {
-    val c = URL("$RELAY/rest/v1/rpc/$fn").openConnection() as HttpURLConnection
+suspend fun rpc(fn: String, payload: JSONObject, relay: String = DEFAULT_RELAY, key: String = DEFAULT_RELAY_KEY): String = withContext(Dispatchers.IO) {
+    if (!relay.startsWith("https://")) throw RelayException(0, "relay must use https")
+    val c = URL("${relay.trimEnd('/')}/rest/v1/rpc/$fn").openConnection() as HttpURLConnection
     try {
         c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 10_000; c.readTimeout = 15_000
-        c.setRequestProperty("apikey", RELAY_KEY); c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("apikey", key); c.setRequestProperty("Content-Type", "application/json")
         c.outputStream.use { it.write(payload.toString().toByteArray()) }
         if (c.responseCode !in 200..299) throw RelayException(c.responseCode, "relay answered ${c.responseCode}")
         c.inputStream.bufferedReader().readText()
@@ -88,7 +90,7 @@ class Link(val rec: LinkRecord, private val vault: Vault) {
             val body = if (sess != null) Proto.sealSession(sess.p2a, sess.sid, signed) else Proto.seal(keys.p2a, signed)
             pending[id] = waiter to sess?.sidText
             try {
-                rpc("rv_post", JSONObject().put("p_token", rec.token).put("p_dir", 0).put("p_body", body))
+                rpc("rv_post", JSONObject().put("p_token", rec.token).put("p_dir", 0).put("p_body", body), rec.relayUrl, rec.relayKey)
             } catch (e: Exception) { pending.remove(id); throw e }
         }
         try {
@@ -155,7 +157,7 @@ class Link(val rec: LinkRecord, private val vault: Vault) {
 
     private suspend fun poll() {
         try {
-            val res = JSONObject(rpc("rv_fetch", JSONObject().put("p_token", rec.token).put("p_dir", 1).put("p_after", rec.after)))
+            val res = JSONObject(rpc("rv_fetch", JSONObject().put("p_token", rec.token).put("p_dir", 1).put("p_after", rec.after), rec.relayUrl, rec.relayKey))
             val envs = res.getJSONArray("env")
             for (i in 0 until envs.length()) {
                 val env = envs.getJSONObject(i)

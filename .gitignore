@@ -30,3 +30,4 @@ android/keystore.properties
 agent/build/
 agent/dist/
 *.spec
+CLAUDE.md

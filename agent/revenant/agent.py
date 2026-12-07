@@ -24,7 +24,7 @@ from .netwatch import NetWatch
 from .relay import Relay, RelayError
 from .store import Store
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 
 # Operations accepted under the long-term keys alone. These are the ones that
 # must work when the laptop cannot take part in a handshake (queued while it

@@ -1,138 +1,216 @@
+<div align="center">
+
 # Revenant
 
-Control your Windows laptop from your Android phone: power, files, clipboard, a live
-view of the screen, a shell, and alerts when someone touches it. Everything between
-the two devices is end-to-end encrypted and signed; the relay in the middle only ever
-holds sealed envelopes it cannot read or forge.
+**End-to-end encrypted remote control for your Windows laptop, from your Android phone.**
 
-## What it does
+[![Release](https://img.shields.io/github/v/release/VishwakSai1805/revenant)](https://github.com/VishwakSai1805/revenant/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/VishwakSai1805/revenant/release.yml?label=build)](https://github.com/VishwakSai1805/revenant/actions)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%2010%2F11%20%7C%20Android%2011%2B-555)
 
-| Area | What it does |
+</div>
+
+Revenant pairs a phone with a laptop and lets the phone lock it, shut it down, browse its
+files, view its screen and get alerted when someone tries to break in, from any network.
+Every message is encrypted and signed on the device that sends it. The relay that carries
+traffic between the two stores only sealed envelopes: it cannot read commands, forge them or
+replay them.
+
+## Contents
+
+- [Features](#features)
+- [Security design](#security-design)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Command-line reference](#command-line-reference)
+- [Self-hosting the relay](#self-hosting-the-relay)
+- [Limitations](#limitations)
+- [Development](#development)
+- [Documentation](#documentation)
+- [License](#license)
+
+## Features
+
+| | |
 |---|---|
-| Pairing | Scan a code on the laptop, then check that both screens show the same six digits |
-| Power | Lock, sleep, hibernate, shut down, restart, screen off, cancel a pending shutdown |
-| Queueing | A power command sent while the laptop is offline runs when it next checks in (within 12 hours) |
-| Vitals | Battery, processor, memory, disk, Wi-Fi network, uptime, busiest processes |
-| Files | Browse Desktop, Documents and Downloads; download to the phone; send files to an inbox |
-| Clipboard | Push text to the laptop's clipboard or pull it to the phone |
-| Screen | View and control the unlocked desktop |
-| Shell | One PowerShell command at a time, working directory remembered |
-| Alerts | Wrong password at the lock screen (with an optional webcam photo), USB drive inserted, unknown Wi-Fi |
-| Record | Hash-chained log of every command and every rejected envelope, re-checked on the phone |
-| Network watchdog | Re-runs your Wi-Fi login script when a captive portal appears; falls back to saved networks |
+| **Pairing** | Scan a QR code on the laptop and confirm a six-digit code on both screens. No accounts, no passwords. |
+| **Power** | Lock, sleep, hibernate, shut down, restart, turn the screen off, cancel a pending shutdown. |
+| **Offline queueing** | Power commands sent while the laptop is offline are delivered when it reconnects, up to 12 hours later. |
+| **Vitals** | Battery, CPU, memory, disk, Wi-Fi network, uptime and top processes. |
+| **Files** | Browse Desktop, Documents and Downloads; download to the phone; upload to an inbox folder. |
+| **Clipboard** | Send text to the laptop's clipboard or read it from the phone. |
+| **Screen** | View and control the unlocked desktop. |
+| **Shell** | Run PowerShell commands with a persistent working directory. |
+| **Alerts** | Failed sign-in at the lock screen (with an optional webcam photo), USB drive inserted, unknown Wi-Fi joined. |
+| **Audit record** | A hash-chained log of every command and every rejected message, independently verified by the phone. |
 
-## Install
+## Security design
 
-You need a Windows 10 or 11 laptop and an Android 11+ phone.
+```mermaid
+flowchart LR
+    P["Android app<br/>keys in Android Keystore"] -- "sealed, signed envelopes" --> R[("Relay<br/>ciphertext only")]
+    R -- "sealed, signed envelopes" --> A["Windows agent<br/>keys sealed with DPAPI"]
+    A -- "sealed replies" --> R --> P
+```
 
-1. From the [latest release](../../releases/latest), download `revenant-windows.zip` and
-   `revenant.apk`. `SHA256SUMS.txt` lists their checksums.
-2. **Phone:** open `revenant.apk` and allow installing from your browser when Android asks.
-3. **Laptop:** unzip to a folder you'll keep, for example `C:\Program Files\Revenant` or
-   `%LOCALAPPDATA%\Programs\Revenant`. Open a terminal in that folder and run:
+- **Pairing:** the QR code carries the laptop's public keys and a one-time secret. A six-digit
+  short authentication string, derived from both devices' keys, defeats a swapped code.
+- **Encryption:** X25519 key agreement, HKDF-SHA256 key derivation, AES-256-GCM envelopes.
+- **Authentication:** every command is signed with Ed25519 and carries a monotonic counter and
+  an expiry (at most 13 hours), so replayed, reordered or stale commands are refused.
+- **Forward secrecy:** interactive features (shell, files, screen, clipboard) run inside
+  sessions keyed by fresh ephemeral X25519 keys that are never written to disk.
+- **Least privilege offline:** without a session, the laptop accepts only power commands,
+  ping and unlink, which is what must work while it is asleep.
+- **Key storage:** private keys are protected by Windows DPAPI on the laptop and wrapped by an
+  Android Keystore key behind biometric unlock on the phone.
+- **Tamper evidence:** the audit log is a hash chain; the phone remembers the last head it saw
+  and flags any rewrite.
 
+The full protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md) and the threat model, including
+what Revenant does **not** protect against, is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
+> Revenant is a personal project and has not had an independent security audit.
+
+## Installation
+
+**Requirements:** Windows 10 or 11 on the laptop, Android 11 or later on the phone.
+
+1. Download `revenant-windows.zip` and `revenant.apk` from the
+   [latest release](https://github.com/VishwakSai1805/revenant/releases/latest).
+   Verify them against `SHA256SUMS.txt`:
+   ```powershell
+   Get-FileHash .\revenant-windows.zip -Algorithm SHA256
+   ```
+2. **Phone:** install `revenant.apk`, allowing installation from your browser when prompted.
+3. **Laptop:** extract the zip to a permanent folder, such as `%LOCALAPPDATA%\Programs\Revenant`,
+   open a terminal there and run:
    ```powershell
    .\revenant.exe pair
    ```
-
-   Windows SmartScreen may warn that the app is unrecognised, because the builds are not
-   code-signed. Choose **More info → Run anyway** only if the checksum matches the release.
-4. A page with a code opens. In the phone app tap **Scan the laptop's code**, check the six
-   digits match on both screens, and confirm.
-5. Start the agent with Windows, so it keeps running in the background:
-
+   The executables are not code-signed, so SmartScreen may show a warning. Choose
+   **More info → Run anyway** after verifying the checksum.
+4. In the phone app, tap **Scan the laptop's code**, confirm that both screens show the same
+   six digits, and accept.
+5. Start the agent automatically at sign-in:
    ```powershell
    .\revenant.exe autostart on
    ```
 
-### Optional: lock-screen alerts
+### Enabling sign-in alerts (optional)
 
-Wrong-password alerts need Windows to log failed sign-ins, which takes administrator rights
-once. In an administrator terminal:
+Failed sign-in alerts rely on Windows security auditing, which requires administrator rights
+to enable once. From an elevated terminal:
 
 ```powershell
 .\revenant.exe alerts-setup
 ```
 
-Webcam photos are taken only for lock-screen failures and stay on the laptop until you open
-them from the phone.
+Webcam photos are captured only for failures at the lock screen and remain on the laptop until
+requested from the phone over an encrypted session.
 
-### Optional: settings
+## Configuration
 
-Settings live in `%LOCALAPPDATA%\Revenant\config.json`. Restart the agent after editing.
+Settings are stored in `%LOCALAPPDATA%\Revenant\config.json`, created on first run. Restart
+the agent after editing.
 
-```json
-"known_ssids": ["HomeWiFi"],
-"portal_command": "pythonw C:\\path\\to\\wifi_login.pyw",
-"portal_ssids": ["CampusWiFi"],
-"fallback_ssids": ["MyPhoneHotspot"],
-"alerts": { "failed_login": true, "usb": true, "unknown_wifi": true }
+| Key | Default | Description |
+|---|---|---|
+| `known_ssids` | `[]` | Wi-Fi networks that never trigger an unknown-network alert. |
+| `lock_on_unknown_wifi` | `false` | Lock the laptop when it joins an unknown network. |
+| `alerts` | all on | Switch `failed_login`, `usb`, `wifi` and `photo` (webcam capture) individually. |
+| `alerts_enabled` | `true` | Master switch for all alerts. |
+| `screen_enabled` | `true` | Allow screen viewing and control. |
+| `file_roots` | Desktop, Documents, Downloads | Folders the phone may browse. |
+| `file_inbox` | `Downloads\Revenant` | Where files sent from the phone are saved. |
+| `file_max_mb` | `25` | Largest file transferable in either direction. |
+| `relay_url`, `relay_key` | shared relay | Point the agent at a self-hosted relay. |
+
+## Command-line reference
+
 ```
-
-- `known_ssids`: networks that never raise an "unknown Wi-Fi" alert.
-- `portal_command`: runs whenever a captive sign-in page is detected on a `portal_ssids` network.
-- `fallback_ssids`: saved Wi-Fi profiles tried in order after 45 seconds offline.
-
-### Other commands
-
-```
-revenant status            link state, settings, record integrity
-revenant audit -n 30       verify the record and print the newest entries
+revenant pair              pair a phone (opens a page with the QR code)
+revenant run               run the agent in the foreground
+revenant status            show link state, settings and audit integrity
+revenant audit -n 30       verify the audit record and print the newest entries
 revenant unpair            forget the phone and delete the relay mailbox
-revenant autostart off
+revenant autostart on|off  start the agent at sign-in
+revenant alerts-setup      enable failed sign-in alerts (administrator)
 ```
 
-To uninstall: `revenant autostart off`, `revenant unpair`, delete the folder and
-`%LOCALAPPDATA%\Revenant`. If you ran `alerts-setup`, remove its task as administrator:
-`Unregister-ScheduledTask -TaskPath '\Revenant\' -TaskName FailedSignIn`.
+`revenant-agent.exe` is the same agent without a console window; it is what autostart launches.
 
-## Privacy and the relay
-
-By default both devices talk through a shared relay on Supabase. It sees mailbox tokens,
-message sizes and timing; it never sees keys, commands, files or screens. If you'd rather not
-depend on it, run your own in a few minutes: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
-Pairing tells the phone which relay to use.
-
-Read [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) before trusting this with anything important.
-It is a personal project, not audited software.
-
-## Known limits
-
-- Laptops with Modern Standby (most recent ones) drop Wi-Fi in sleep and ignore wake timers,
-  so a sleeping laptop cannot be woken from the phone. Keep it awake on charge and use
-  **Lock** plus **Screen off** instead.
-- Screen view works on the unlocked desktop only. For signing in at the lock screen, use
-  RustDesk; the phone app has a button that opens it.
-- The web app at revenant-link.vercel.app works with the shared relay only.
-
-## Building from source
+### Uninstalling
 
 ```powershell
-# Agent (Python 3.10+)
-cd agent
-pip install -e ".[photo]"
-python -m revenant pair
-
-# Windows executables
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+.\revenant.exe autostart off
+.\revenant.exe unpair
+Unregister-ScheduledTask -TaskPath '\Revenant\' -TaskName FailedSignIn   # only if alerts-setup was run; elevated
 ```
 
-The Android app opens in Android Studio from `android/` (see [android/README.md](android/README.md)).
-Releases are built by GitHub Actions; see [docs/RELEASING.md](docs/RELEASING.md).
+Then delete the program folder and `%LOCALAPPDATA%\Revenant`.
+
+## Self-hosting the relay
+
+By default, devices communicate through a shared Supabase relay. It never sees keys or
+plaintext, but it does see mailbox identifiers, message sizes and timing. To keep that metadata
+in your own account, deploy [`relay/schema.sql`](relay/schema.sql) to a free Supabase project
+and set `relay_url` and `relay_key`. The pairing code carries the relay address to the phone,
+so no app changes are needed. See [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
+
+## Limitations
+
+- **Waking from sleep.** Laptops that use Modern Standby disconnect from Wi-Fi in sleep and
+  ignore wake timers, so they cannot be woken remotely. Leave the laptop awake on power and use
+  **Lock** and **Screen off** instead.
+- **Lock screen.** Screen view works on the unlocked desktop only. To sign in remotely, use
+  [RustDesk](https://rustdesk.com); the app links to it.
+- **Web client.** The web app at revenant-link.vercel.app supports the shared relay only.
+
+## Development
 
 ```
-python tests/e2e.py     # agent loop vs the phone-side protocol, through an in-memory relay
-```
-
-```
-agent/     Python agent for the laptop (+ packaging/ for the .exe builds)
-android/   Native Android app (Kotlin, Compose)
-app/       Web app (static PWA), deployed to Vercel
-relay/     SQL for the Supabase relay
-docs/      Protocol, threat model, specs, releasing, self-hosting
+agent/     Windows agent (Python); packaging/ builds the executables
+android/   Android app (Kotlin, Jetpack Compose)
+app/       Web client (static PWA)
+relay/     Relay schema (Supabase / PostgreSQL)
+docs/      Protocol, threat model, design specs
 tests/     End-to-end protocol tests
 ```
 
+**Agent**, Python 3.10 or later:
+
+```powershell
+cd agent
+pip install -e ".[photo]"
+python -m revenant pair
+```
+
+**Executables:** `powershell -ExecutionPolicy Bypass -File agent\packaging\build.ps1`
+
+**Android app:** open `android/` in Android Studio. See [android/README.md](android/README.md).
+
+**Tests:** run `python tests/e2e.py` (requires Node.js 20+). The suite drives the real agent loop
+against the phone-side protocol implementation through an in-memory relay, covering pairing,
+replay, expiry, tampering, forged signatures, forward-secret sessions, file transfer, audit
+verification and revocation. The Python, JavaScript and Kotlin protocol implementations are
+kept byte-compatible.
+
+**Releases** are built and published by GitHub Actions when a `v*` tag is pushed. See
+[docs/RELEASING.md](docs/RELEASING.md).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [PROTOCOL.md](docs/PROTOCOL.md) | Wire format, key schedule, pairing and session handshake |
+| [THREAT_MODEL.md](docs/THREAT_MODEL.md) | Assets, adversaries, mitigations and security reviews |
+| [SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running your own relay |
+| [RELEASING.md](docs/RELEASING.md) | Signing keys and the release process |
+| [ROADMAP.md](docs/ROADMAP.md) | Planned work |
+
 ## License
 
-MIT, see [LICENSE](LICENSE). Bundled fonts are under the SIL Open Font License.
+Released under the [MIT License](LICENSE). Bundled fonts are licensed under the SIL Open Font
+License.

@@ -71,7 +71,8 @@ flowchart LR
 The full protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md) and the threat model, including
 what Revenant does **not** protect against, is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
-> Revenant is a personal project and has not had an independent security audit.
+> Revenant is a personal project and has not had an independent security audit. It collects no
+> analytics; see [PRIVACY.md](PRIVACY.md) for exactly what is stored and where.
 
 ## Installation
 
@@ -93,22 +94,15 @@ what Revenant does **not** protect against, is in [docs/THREAT_MODEL.md](docs/TH
    **More info → Run anyway** after verifying the checksum.
 4. In the phone app, tap **Scan the laptop's code**, confirm that both screens show the same
    six digits, and accept.
-5. Start the agent automatically at sign-in:
-   ```powershell
-   .\revenant.exe autostart on
-   ```
+5. Answer the two setup questions in the terminal:
+   - **Run in the background and start at sign-in:** recommended. The agent moves to the
+     background and you can close the terminal.
+   - **Wrong-password alerts:** Windows asks for administrator permission once, to turn on
+     sign-in auditing. Webcam photos are captured only for failures at the lock screen and stay
+     on the laptop until requested from the phone over an encrypted session.
 
-### Enabling sign-in alerts (optional)
-
-Failed sign-in alerts rely on Windows security auditing, which requires administrator rights
-to enable once. From an elevated terminal:
-
-```powershell
-.\revenant.exe alerts-setup
-```
-
-Webcam photos are captured only for failures at the lock screen and remain on the laptop until
-requested from the phone over an encrypted session.
+Both can be changed later with `revenant autostart on|off` and, from an administrator
+terminal, `revenant alerts-setup`.
 
 ## Configuration
 
@@ -206,6 +200,8 @@ kept byte-compatible.
 |---|---|
 | [PROTOCOL.md](docs/PROTOCOL.md) | Wire format, key schedule, pairing and session handshake |
 | [THREAT_MODEL.md](docs/THREAT_MODEL.md) | Assets, adversaries, mitigations and security reviews |
+| [PRIVACY.md](PRIVACY.md) | Everything Revenant stores, and where it goes |
+| [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
 | [SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running your own relay |
 | [RELEASING.md](docs/RELEASING.md) | Signing keys and the release process |
 | [ROADMAP.md](docs/ROADMAP.md) | Planned work |

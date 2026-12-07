@@ -1,0 +1,433 @@
+/* Revenant. A bedside monitor for a machine: pale clinical surround, one dark
+   screen that carries the pulse, and a depth scale for how far down to send it. */
+
+/* The display face is served from this origin. The text face still comes from
+   Google Fonts; fonts/schibsted-grotesk.woff2 is in the repo to self-host it. */
+@font-face { font-family: "Doto"; font-weight: 900; font-display: swap; src: url("/fonts/doto-900.woff2") format("woff2"); }
+
+:root {
+  --scrub: #CBD8D0;
+  --paper: #EDF1EA;
+  --ink: #13201C;
+  --mute: #46554F;
+  --rule: #9DB0A6;
+  --vein: #0F6B5B;
+  --screen: #0E2A26;
+  --phosphor: #BEEBD3;
+  --phosphor-dim: #7FB0A0;
+  --arterial: #B4281F;
+  --amber: #7A4F00;
+
+  --display: "Doto", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --text: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+
+  --s1: 0.8125rem;
+  --s2: 0.9375rem;
+  --s3: 1.0625rem;
+  --s4: 1.375rem;
+  --s5: 2rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--scrub);
+  color: var(--ink);
+  font: 400 var(--s3)/1.45 var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1.125rem calc(6rem + env(safe-area-inset-bottom));
+}
+
+h1, h2, p, ol, dl, dd { margin: 0; }
+ol { padding: 0; list-style: none; }
+
+h1 { font-size: var(--s5); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 0.5rem 0 0.75rem; }
+h2 { font-size: var(--s3); font-weight: 700; margin: 2rem 0 0.625rem; }
+
+a { color: var(--vein); }
+code { font-family: var(--mono); font-size: 0.92em; background: var(--paper); padding: 0.1em 0.35em; border-radius: 4px; }
+
+:focus-visible { outline: 3px solid var(--vein); outline-offset: 2px; }
+
+.note { color: var(--mute); font-size: var(--s2); max-width: 38ch; }
+.error { color: var(--arterial); font-weight: 500; margin-top: 1rem; }
+.quiet { font-size: var(--s2); }
+
+#demo-strip {
+  margin: 0;
+  padding: 0.5rem 1.125rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--s1);
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ monitor */
+
+.monitor {
+  background: var(--screen);
+  color: var(--phosphor);
+  border-radius: 26px;
+  padding: 1.125rem 1.25rem 1.375rem;
+  overflow: hidden;
+}
+
+.monitor .host {
+  font-size: var(--s2);
+  color: var(--phosphor-dim);
+  overflow-wrap: anywhere;
+}
+
+#ecg {
+  display: block;
+  width: 100%;
+  height: 92px;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.monitor .state {
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: clamp(2.75rem, 15vw, 4rem);
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.monitor .state-sub {
+  margin-top: 0.5rem;
+  font-size: var(--s2);
+  color: var(--phosphor-dim);
+  min-height: 1.45em;
+}
+
+.monitor.is-silent .state { color: var(--phosphor-dim); }
+
+/* ------------------------------------------------------------ depth ladder */
+
+.ladder {
+  position: relative;
+  margin-left: 0.5rem;
+  border-left: 2px solid var(--ink);
+}
+
+.rung {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0.625rem 0.75rem 0.625rem 1.5rem;
+  border: 0;
+  border-radius: 0 12px 12px 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* the tick on the scale */
+.rung::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1.3rem;
+  width: 0.75rem;
+  height: 2px;
+  background: var(--ink);
+}
+
+.rung .name { display: block; font-size: var(--s4); font-weight: 500; line-height: 1.2; }
+.rung .hint { display: block; font-size: var(--s2); color: var(--mute); }
+.rung .now { font-size: var(--s1); font-weight: 700; color: var(--vein); margin-left: 0.5rem; vertical-align: 0.15em; }
+
+/* where the laptop is now: the marker sits on the scale itself */
+.rung.is-now::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: calc(1.3rem - 6px);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--vein);
+  box-shadow: 0 0 0 3px var(--scrub);
+}
+.rung.is-now .name { font-weight: 700; }
+
+.rung[aria-checked="true"] { background: var(--paper); }
+.rung[aria-checked="true"]::before { width: 1.125rem; height: 3px; top: calc(1.3rem - 0.5px); }
+
+.also { margin-top: 0.875rem; font-size: var(--s2); color: var(--mute); }
+.linkish {
+  border: 0; padding: 0.25rem 0; background: none; font: inherit; color: var(--vein);
+  text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer;
+}
+
+/* ------------------------------------------------------------ hold to send */
+
+.holdbar { margin-top: 1rem; scroll-margin-bottom: 6.5rem; }
+.holdbar p { font-size: var(--s2); color: var(--mute); margin-bottom: 0.625rem; max-width: 40ch; }
+
+.hold {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 1.75rem;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 var(--s3)/1 var(--text);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--vein);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 120ms ease-out;
+}
+.hold.danger::before { background: var(--arterial); }
+.hold.is-holding::before { transform: scaleX(1); transition: transform 800ms linear; }
+.hold span { position: relative; }
+.hold[disabled] { background: var(--rule); color: var(--ink); cursor: default; }
+
+.btn {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.75rem;
+  padding: 0 1.25rem;
+  border: 2px solid var(--ink);
+  border-radius: 1.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 var(--s3)/1 var(--text);
+  cursor: pointer;
+}
+.btn.ghost { background: none; color: var(--ink); }
+.btn.ghost.danger { border-color: var(--arterial); color: var(--arterial); }
+.btn[disabled] { opacity: 0.5; cursor: default; }
+
+/* ------------------------------------------------------------ chart rows */
+
+.chart { border-top: 2px solid var(--ink); }
+.chart > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.chart dt { flex: none; color: var(--mute); font-size: var(--s2); }
+.chart dd {
+  flex: 1;
+  text-align: right;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.chart dd.warn { color: var(--amber); }
+.chart dd.bad { color: var(--arterial); }
+
+.procs li {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--s2);
+}
+.procs .pname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.procs .pnum { flex: none; width: 4.5rem; text-align: right; color: var(--mute); }
+.procs:empty::after { content: "Nothing to show while the laptop is silent."; color: var(--mute); font-size: var(--s2); }
+
+/* ------------------------------------------------------------ shell */
+
+.screen {
+  margin-top: 1rem;
+  min-height: 46vh;
+  max-height: 58vh;
+  overflow: auto;
+  padding: 0.875rem 1rem;
+  border-radius: 18px;
+  background: var(--screen);
+  color: var(--phosphor);
+  font: 400 var(--s1)/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.screen .cmd { color: #fff; }
+.screen .meta { color: var(--phosphor-dim); }
+.screen .fail { color: #FFB4A8; }
+
+#shell-form { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; margin-top: 0.75rem; }
+#shell-form label {
+  grid-column: 1 / -1;
+  font: 400 var(--s1)/1.3 var(--mono);
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+#shell-in {
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 0.875rem;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1 var(--mono);
+}
+#shell-form .btn { width: auto; margin-top: 0; border-radius: 12px; }
+
+/* ------------------------------------------------------------ files */
+
+.crumb { margin-top: 1rem; font: 400 var(--s1)/1.4 var(--mono); color: var(--mute); overflow-wrap: anywhere; }
+.files { margin-top: 0.5rem; border-top: 2px solid var(--ink); }
+.files li { border-bottom: 1px solid var(--rule); }
+.frow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.625rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.frow .fname { flex: 1; overflow-wrap: anywhere; }
+.frow.is-dir .fname { font-weight: 700; }
+.frow .fsize { flex: none; font-size: var(--s2); color: var(--mute); }
+.filebtn { display: flex; align-items: center; justify-content: center; margin-top: 1.25rem; }
+#files-status:empty { display: none; }
+
+/* ------------------------------------------------------------ record */
+
+.verdict { margin-top: 1rem; font-weight: 700; }
+.verdict.good { color: var(--vein); }
+.verdict.bad { color: var(--arterial); }
+#record-load { width: auto; min-height: 2.5rem; font-size: var(--s2); }
+
+.record { margin: 1.25rem 0 0 0.5rem; border-left: 2px solid var(--ink); }
+.record li { position: relative; padding: 0.375rem 0 0.75rem 1.25rem; }
+.record li::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 0.7rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--scrub);
+  border: 2px solid var(--vein);
+}
+.record li.is-broken::before { border-color: var(--arterial); background: var(--arterial); }
+.record li.is-refusal .what { color: var(--arterial); }
+.record .when { display: block; font-size: var(--s1); color: var(--mute); }
+.record .what { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.record .detail { display: block; font: 400 var(--s1)/1.4 var(--mono); color: var(--mute); overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------ pairing */
+
+.wordmark { font-family: var(--display); font-weight: 900; font-size: 3rem; letter-spacing: 0.01em; margin-top: 2rem; }
+.lede { font-size: var(--s4); font-weight: 500; line-height: 1.25; margin: 1rem 0; }
+.steps { counter-reset: step; margin: 1.25rem 0 1.75rem; }
+.steps li { counter-increment: step; position: relative; padding: 0.375rem 0 0.375rem 2rem; }
+.steps li::before { content: counter(step); position: absolute; left: 0; font-weight: 700; color: var(--vein); }
+
+#pair-form label { display: block; font-size: var(--s2); color: var(--mute); margin-bottom: 0.375rem; }
+#pair-code {
+  display: block;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--s1)/1.4 var(--mono);
+  resize: vertical;
+}
+#pair-form + p { margin-top: 1.25rem; }
+
+.sas {
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: clamp(3rem, 17vw, 4.5rem);
+  line-height: 1;
+  margin: 1rem 0 1.25rem;
+  padding: 1.25rem;
+  border-radius: 22px;
+  background: var(--screen);
+  color: var(--phosphor);
+  text-align: center;
+}
+
+#v-link .hold { margin-top: 2rem; }
+
+/* ------------------------------------------------------------ notice and tabs */
+
+#notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(28rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--s2);
+  z-index: 3;
+}
+#notice.bad { background: var(--arterial); }
+
+.tabs {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  justify-content: center;
+  background: var(--paper);
+  border-top: 2px solid var(--ink);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 2;
+}
+.tabs button {
+  flex: 1;
+  max-width: 7.5rem;
+  min-width: 0;
+  padding: 0 0.25rem;
+  min-height: 3.5rem;
+  border: 0;
+  border-top: 4px solid transparent;
+  margin-top: -2px;
+  background: none;
+  color: var(--mute);
+  font: 500 var(--s2)/1 var(--text);
+  cursor: pointer;
+}
+.tabs button[aria-current="page"] { color: var(--ink); font-weight: 700; border-top-color: var(--vein); }
+
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hold::before, .hold.is-holding::before { transition: none; }
+}

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "revenant-agent"
+version = "0.4.0"
+description = "Laptop agent for Revenant: signed, end-to-end encrypted remote control from your phone"
+requires-python = ">=3.10"
+dependencies = ["cryptography>=42", "psutil>=5.9", "qrcode>=7.4", "pillow>=10"]
+
+[project.optional-dependencies]
+# Webcam photo on a failed sign-in.
+photo = ["opencv-python-headless>=4.8"]
+
+[project.scripts]
+revenant = "revenant.__main__:main"
+
+[tool.setuptools]
+packages = ["revenant"]

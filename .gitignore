@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Node
+node_modules/
+
+# Android build output and IDE state (rebuilt on every machine)
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/build/
+android/app/build/
+android/protocol/build/
+android/local.properties
+*.apk
+
+# Vercel link and pulled environment (may hold tokens)
+app/.vercel/
+.env*
+
+# Phone screenshots from tools/phone_shots.ps1 (can show private screens)
+shots/

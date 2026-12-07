@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Revenant</title>
+<meta name="description" content="Signed, end-to-end encrypted control of your own laptop from your phone.">
+<meta name="theme-color" content="#CBD8D0">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preload" href="/fonts/doto-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<p id="demo-strip" hidden>Demo data. Nothing on this screen is a real laptop.</p>
+
+<main id="app">
+
+  <!-- No laptop linked yet, or pairing in progress -->
+  <section id="v-pair" class="view" hidden>
+    <h1 class="wordmark">Revenant</h1>
+
+    <div id="pair-intro">
+      <p class="lede">No laptop is linked to this phone.</p>
+      <ol class="steps">
+        <li>On the laptop, run <code>python -m revenant pair</code>.</li>
+        <li>Point this phone's camera at the code it shows.</li>
+        <li>Check that both screens show the same six digits.</li>
+      </ol>
+      <form id="pair-form">
+        <label for="pair-code">Or paste the pairing code</label>
+        <textarea id="pair-code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button type="submit" class="btn">Link laptop</button>
+      </form>
+      <p><a href="/?demo" class="quiet">Look around with demo data</a></p>
+    </div>
+
+    <div id="pair-replace" hidden>
+      <p class="lede">This phone is already linked to <span id="replace-host">a laptop</span>.</p>
+      <p>Linking the new laptop removes the old link from this phone.</p>
+      <button type="button" class="btn" id="replace-yes">Link the new laptop</button>
+      <button type="button" class="btn ghost" id="replace-no">Keep the current link</button>
+    </div>
+
+    <div id="pair-working" hidden>
+      <p class="lede" id="pair-status" role="status">Linking</p>
+    </div>
+
+    <div id="pair-sas" hidden>
+      <p class="lede">Does the laptop show this code?</p>
+      <p class="sas" id="sas-digits" aria-live="polite">000 000</p>
+      <p>The same digits on both screens mean the phone and the laptop agree on each other's keys, and nothing sat in between.</p>
+      <button type="button" class="btn" id="sas-yes">The codes match</button>
+      <button type="button" class="btn ghost danger" id="sas-no">They differ, remove the link</button>
+    </div>
+
+    <p id="pair-error" class="error" role="alert" hidden></p>
+  </section>
+
+  <!-- Pulse: state, power, vitals -->
+  <section id="v-pulse" class="view" hidden>
+    <div class="monitor">
+      <p class="host" id="host">laptop</p>
+      <canvas id="ecg" aria-hidden="true"></canvas>
+      <p class="state" id="state" aria-live="polite">Silent</p>
+      <p class="state-sub" id="state-sub"></p>
+    </div>
+
+    <h2 id="ladder-h">Send it to</h2>
+    <div class="ladder" id="ladder" role="radiogroup" aria-labelledby="ladder-h"></div>
+    <p class="also">Also:
+      <button type="button" class="linkish" data-extra="restart">restart</button>,
+      <button type="button" class="linkish" data-extra="screen">turn the screen off</button>,
+      <button type="button" class="linkish" id="desktop-btn">open its desktop</button>
+    </p>
+
+    <div class="holdbar" id="holdbar" hidden>
+      <p id="hold-note"></p>
+      <button type="button" class="hold" id="hold-btn"><span id="hold-label">Hold to lock</span></button>
+      <button type="button" class="btn ghost" id="abort-btn" hidden>Cancel</button>
+    </div>
+
+    <h2>Vitals</h2>
+    <dl class="chart" id="vitals"></dl>
+
+    <h2>Busiest processes</h2>
+    <ol class="procs" id="procs"></ol>
+  </section>
+
+  <!-- Shell -->
+  <section id="v-shell" class="view" hidden>
+    <h1>Shell</h1>
+    <p class="note" id="shell-note">One PowerShell command at a time. Every command is signed by this phone and written to the laptop's record.</p>
+    <div class="screen" id="shell-out" tabindex="0" aria-label="Shell output" aria-live="polite"></div>
+    <form id="shell-form">
+      <label for="shell-in" id="shell-cwd">PS &gt;</label>
+      <input id="shell-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+      <button type="submit" class="btn" id="shell-run">Run</button>
+    </form>
+  </section>
+
+  <!-- Files -->
+  <section id="v-files" class="view" hidden>
+    <h1>Files</h1>
+    <p class="note">Only the folders shared in the laptop's settings are reachable. Files up to 25 MB travel in pieces through the sealed session, and each one is checked against its checksum.</p>
+    <p class="crumb" id="files-path">Shared folders</p>
+    <ol class="files" id="files-list"></ol>
+    <p class="verdict" id="files-status" role="status"></p>
+    <label class="btn ghost filebtn" for="files-up">Send a file to the laptop</label>
+    <input type="file" id="files-up" hidden>
+  </section>
+
+  <!-- Record -->
+  <section id="v-record" class="view" hidden>
+    <h1>Record</h1>
+    <p class="note">Everything the laptop did or refused, each entry chained to the one before by its hash. This phone re-checks every link.</p>
+    <p class="verdict" id="record-verdict" role="status">Open while the laptop is awake to load the record.</p>
+    <button type="button" class="btn ghost" id="record-load">Load again</button>
+    <ol class="record" id="record-list"></ol>
+  </section>
+
+  <!-- Link -->
+  <section id="v-link" class="view" hidden>
+    <h1>Link</h1>
+    <dl class="chart" id="link-facts"></dl>
+    <p class="note">The relay stores sealed envelopes and nothing else. It never holds a key, and cannot read or forge a command.</p>
+    <button type="button" class="hold danger" id="unlink-btn"><span>Hold to unlink this phone</span></button>
+  </section>
+
+</main>
+
+<p id="notice" role="status" aria-live="polite" hidden></p>
+
+<nav class="tabs" id="tabs" aria-label="Sections" hidden>
+  <button type="button" data-view="pulse" aria-current="page">Pulse</button>
+  <button type="button" data-view="shell">Shell</button>
+  <button type="button" data-view="files">Files</button>
+  <button type="button" data-view="record">Record</button>
+  <button type="button" data-view="link">Link</button>
+</nav>
+
+<noscript><p class="error">Revenant needs JavaScript to hold your keys and sign commands.</p></noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

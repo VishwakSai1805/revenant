@@ -10,18 +10,18 @@ import time
 
 from PIL import Image, ImageDraw
 
-PHOSPHOR = (120, 255, 170, 255)
+PHOSPHOR = (190, 235, 211, 255)
 DIM = (130, 130, 130, 255)
-INK = (14, 18, 16, 255)
+INK = (14, 42, 38, 255)
 
 
 def _icon(active: bool) -> Image.Image:
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((2, 2, 62, 62), radius=14, fill=INK)
     color = PHOSPHOR if active else DIM
-    # A pulse line: the same mark as the phone app.
-    d.line([(10, 34), (22, 34), (28, 18), (36, 48), (42, 30), (54, 30)], fill=color, width=6, joint="curve")
+    # The app's pulse line, as on the phone. Grey while paused.
+    d.ellipse((1, 1, 63, 63), fill=INK)
+    d.line([(9.5, 37.9), (23.3, 37.9), (26.6, 32.8), (29.9, 37.9), (32.9, 37.9), (36.8, 15.4), (41.3, 48.6), (44.9, 37.9), (47.6, 37.9), (50.6, 33.4), (53.9, 37.9), (54.5, 37.9)], fill=color, width=5)
     return img
 
 

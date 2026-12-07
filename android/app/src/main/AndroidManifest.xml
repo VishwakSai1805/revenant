@@ -15,7 +15,8 @@
 
     <application
         android:label="Revenant"
-        android:icon="@drawable/ic_revenant"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:theme="@style/Theme.Revenant">
         <activity

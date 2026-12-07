@@ -56,6 +56,8 @@ DEFAULT_CONFIG = {
     # any other network raises an alert, and locks the laptop if asked to.
     "known_ssids": [],
     "lock_on_unknown_wifi": False,
+    # The icon near the clock (Show recent activity, Pause, Quit).
+    "tray": True,
 }
 
 
@@ -205,6 +207,19 @@ class Store:
             return False
         self._lock_fh = fh
         return True
+
+    def release_lock(self) -> None:
+        """Let another agent (the background one) take over the mailbox."""
+        if self._lock_fh:
+            try:
+                if IS_WIN:
+                    import msvcrt
+                    self._lock_fh.seek(0)
+                    msvcrt.locking(self._lock_fh.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            self._lock_fh.close()
+            self._lock_fh = None
 
 
 def eprint(*args) -> None:

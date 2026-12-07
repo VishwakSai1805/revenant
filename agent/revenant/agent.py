@@ -24,7 +24,7 @@ from .netwatch import NetWatch
 from .relay import Relay, RelayError
 from .store import Store
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 # Operations accepted under the long-term keys alone. These are the ones that
 # must work when the laptop cannot take part in a handshake (queued while it
@@ -52,6 +52,8 @@ class Agent:
         self.on_paired = None
         self._log = log or (lambda *a: None)
         self._stop = threading.Event()
+        self.paused = threading.Event()   # set from the tray: hold commands on the relay
+        self.tray = None
         self._post_lock = threading.Lock()
         self._keys: tuple[bytes, bytes] | None = None
         self._last_push = 0.0
@@ -596,8 +598,18 @@ class Agent:
             ops.keep_awake(*flags)
         return resumed
 
+    def pause(self) -> None:
+        self.paused.set()
+        self.audit.add("agent.pause", {})
+
+    def resume(self) -> None:
+        self.paused.clear()
+        self.audit.add("agent.resume", {})
+
     def stop(self) -> None:
         self._stop.set()
+        if self.tray:
+            self.tray.stop()
         if self.watch:
             self.watch.stop()
         if self.alerts:
@@ -619,6 +631,10 @@ class Agent:
         while not self._stop.is_set():
             if self._tick():
                 failures = 0   # just resumed: retry the relay straight away
+            if self.paused.is_set():
+                # Paused from the tray: commands stay on the relay until resumed.
+                self._stop.wait(1.0)
+                continue
             try:
                 res = self.relay.fetch(0, self.state["after"])
             except RelayError as exc:

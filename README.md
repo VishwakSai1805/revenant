@@ -44,6 +44,7 @@ replay them.
 | **Shell** | Run PowerShell commands with a persistent working directory. |
 | **Alerts** | Failed sign-in at the lock screen (with an optional webcam photo), USB drive inserted, unknown Wi-Fi joined. |
 | **Audit record** | A hash-chained log of every command and every rejected message, independently verified by the phone. |
+| **Tray icon** | Shows Revenant is running; view recent activity, pause remote control or quit from the taskbar. |
 
 ## Security design
 
@@ -116,6 +117,7 @@ the agent after editing.
 | `alerts` | all on | Switch `failed_login`, `usb`, `wifi` and `photo` (webcam capture) individually. |
 | `alerts_enabled` | `true` | Master switch for all alerts. |
 | `screen_enabled` | `true` | Allow screen viewing and control. |
+| `tray` | `true` | Show the icon near the clock. |
 | `file_roots` | Desktop, Documents, Downloads | Folders the phone may browse. |
 | `file_inbox` | `Downloads\Revenant` | Where files sent from the phone are saved. |
 | `file_max_mb` | `25` | Largest file transferable in either direction. |

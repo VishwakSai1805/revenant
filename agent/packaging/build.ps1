@@ -3,7 +3,8 @@
 $ErrorActionPreference = "Stop"
 python -m pip install --upgrade pip pyinstaller
 python -m pip install ".[photo]"
-$common = @("--onefile", "--noconfirm", "--clean", "--collect-submodules", "revenant", "--paths", ".")
+$common = @("--onefile", "--noconfirm", "--clean", "--collect-submodules", "revenant", "--paths", ".",
+            "--hidden-import", "pystray._win32")
 python -m PyInstaller @common --name revenant packaging\revenant_cli.py
 python -m PyInstaller @common --noconsole --name revenant-agent packaging\revenant_agent.py
 Get-ChildItem dist

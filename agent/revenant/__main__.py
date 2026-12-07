@@ -1,6 +1,6 @@
 """Command line for the Revenant laptop agent.
 
-  python -m revenant pair            link a phone, then keep running
+  python -m revenant pair            link a phone, then offer autostart and sign-in alerts
   python -m revenant run             run the agent
   python -m revenant status          link state, settings, record integrity
   python -m revenant audit [-n 20]   verify the record and print the newest entries
@@ -53,7 +53,7 @@ def _locked_agent() -> Agent:
     store = Store()
     if not store.acquire_lock():
         sys.exit("Another Revenant agent is already running for this user. "
-                 "Stop it first (Task Manager: pythonw.exe), then try again.")
+                 "Stop it first (Task Manager: revenant-agent.exe or pythonw.exe), then try again.")
     return Agent(store, log=_logger(store))
 
 
@@ -119,9 +119,11 @@ def cmd_pair(args) -> None:
             except OSError:
                 pass
         _say(f"\nPhone linked. Both screens should now show the code {sas[:3]} {sas[3:]}.")
-        _say("If the phone shows a different code, run: python -m revenant unpair")
-        _say("The agent is running. Leave this window open, or set up autostart.\n")
+        _say(f"If the phone shows a different code, run: {_self_command()} unpair\n")
+        linked.append(sas)
+        agent.stop()
 
+    linked: list[str] = []
     agent.on_paired = paired
     try:
         _run_loop(agent)
@@ -132,6 +134,99 @@ def cmd_pair(args) -> None:
                 os.remove(page)
             except OSError:
                 pass
+    if linked:
+        _finish_setup(agent.store)
+
+
+def _ask(question: str, default: bool) -> bool:
+    hint = "[Y/n]" if default else "[y/N]"
+    try:
+        answer = input(f"{question} {hint} ").strip().lower()
+    except EOFError:
+        return default
+    return default if not answer else answer.startswith("y")
+
+
+def _self_command() -> str:
+    return "revenant" if getattr(sys, "frozen", False) else "python -m revenant"
+
+
+def _finish_setup(store: Store) -> None:
+    """Right after pairing: offer autostart and sign-in alerts, then hand the
+    agent over to a background process (or keep it in this window)."""
+    background = IS_WIN and _ask("Run Revenant in the background and start it whenever you sign in?", True)
+    if background:
+        _set_autostart(True)
+    if IS_WIN and _ask("Alert your phone when someone types a wrong password at the lock screen?\n"
+                       "  Windows will ask for administrator permission once.", True):
+        _alerts_setup_elevated()
+    if background:
+        store.release_lock()
+        _start_background()
+        _say("\nAll set. Revenant is running in the background; you can close this window.")
+        return
+    _say("\nRevenant is running in this window. Closing it stops Revenant."
+         f"\nTo run it in the background later: {_self_command()} autostart on")
+    _run_loop(Agent(store, log=_logger(store)))
+
+
+def _agent_command() -> list[str]:
+    """The windowless agent: revenant-agent.exe when installed, pythonw otherwise."""
+    if getattr(sys, "frozen", False):
+        return [os.path.join(os.path.dirname(sys.executable), "revenant-agent.exe")]
+    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return [exe if os.path.exists(exe) else sys.executable, "-m", "revenant", "run"]
+
+
+def _start_background() -> None:
+    import subprocess
+    flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | NO_WINDOW
+    subprocess.Popen(_agent_command(), creationflags=flags, close_fds=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _alerts_setup_elevated() -> None:
+    """Run `alerts-setup` as administrator through the normal Windows prompt,
+    wait for it, and report the outcome here."""
+    import ctypes
+    from ctypes import wintypes
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        try:
+            cmd_alerts_setup(None)
+        except SystemExit as exc:
+            _say(str(exc))
+        return
+    if getattr(sys, "frozen", False):
+        exe, params = sys.executable, "alerts-setup"
+    else:
+        exe, params = sys.executable, "-m revenant alerts-setup"
+
+    class SHELLEXECUTEINFOW(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG), ("hwnd", wintypes.HWND),
+                    ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR),
+                    ("lpParameters", wintypes.LPCWSTR), ("lpDirectory", wintypes.LPCWSTR),
+                    ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE), ("lpIDList", ctypes.c_void_p),
+                    ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY), ("dwHotKey", wintypes.DWORD),
+                    ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+    info = SHELLEXECUTEINFOW()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = 0x00000040  # SEE_MASK_NOCLOSEPROCESS
+    info.lpVerb, info.lpFile, info.lpParameters, info.nShow = "runas", exe, params, 0
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)) or not info.hProcess:
+        _say(f"Skipped: administrator permission was not given. Later, from an administrator "
+             f"terminal: {_self_command()} alerts-setup")
+        return
+    kernel32 = ctypes.windll.kernel32
+    kernel32.WaitForSingleObject(info.hProcess, 120_000)
+    code = wintypes.DWORD(1)
+    kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
+    kernel32.CloseHandle(info.hProcess)
+    if code.value == 0:
+        _say("Sign-in alerts are on. Test them: lock the laptop and type a wrong password once.")
+    else:
+        _say(f"Sign-in alerts could not be set up. Try from an administrator terminal: "
+             f"{_self_command()} alerts-setup")
 
 
 def _run_loop(agent: Agent) -> None:
@@ -146,6 +241,11 @@ def cmd_run(args) -> None:
     agent = _locked_agent()
     if not agent.ident:
         sys.exit("No identity yet. Run: python -m revenant pair")
+    if IS_WIN and agent.cfg.get("tray", True):
+        from .tray import Tray
+        tray = Tray(agent)
+        if tray.start():
+            agent.tray = tray
     _say(f"Revenant agent {VERSION} running." +
          ("" if agent.paired else " No phone linked yet; run 'pair' to link one."))
     _run_loop(agent)
@@ -208,19 +308,15 @@ def cmd_unpair(args) -> None:
 def cmd_autostart(args) -> None:
     if not IS_WIN:
         sys.exit("Autostart is only implemented for Windows.")
+    _set_autostart(args.mode == "on")
+
+
+def _set_autostart(on: bool) -> None:
+    import subprocess
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-        if args.mode == "on":
-            if getattr(sys, "frozen", False):
-                # Installed build: the windowless agent sits next to revenant.exe.
-                exe = os.path.join(os.path.dirname(sys.executable), "revenant-agent.exe")
-                command = f'"{exe}"'
-            else:
-                exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-                if not os.path.exists(exe):
-                    exe = sys.executable
-                command = f'"{exe}" -m revenant run'
-            winreg.SetValueEx(key, "Revenant", 0, winreg.REG_SZ, command)
+        if on:
+            winreg.SetValueEx(key, "Revenant", 0, winreg.REG_SZ, subprocess.list2cmdline(_agent_command()))
             _say("Revenant will start when you sign in to Windows.")
         else:
             try:

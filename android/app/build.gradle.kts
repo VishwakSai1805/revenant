@@ -13,8 +13,8 @@ android {
         applicationId = "site.vishwaksai.revenant"
         minSdk = 30          // fingerprint-or-PIN prompts need Android 11+
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.5.0"
+        versionCode = 5
+        versionName = "0.5.1"
     }
     // Release signing. Locally: android/keystore.properties (git-ignored).
     // In GitHub Actions: the ANDROID_* secrets. Without either, only debug builds work.
